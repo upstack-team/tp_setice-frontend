@@ -39,3 +39,77 @@ export interface ApiResponse<T> {
 export interface ValidationErrors {
   [key: string]: string;
 }
+
+
+export interface Formateur {
+  id: number;
+  userId: number;
+  email: string;
+  fullName: string;
+  specialty?: string;
+  experience?: string;
+  phone?: string;
+  isActive: boolean;
+  spaces?: number[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Promotion {
+  id: number;
+  name: string;
+  year: string;
+  description?: string;
+  startDate: string;
+  endDate: string;
+  formateurId?: number;
+  formateurName?: string;
+  studentsCount: number;
+  status: 'active' | 'graduated' | 'archived';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Student {
+  id: number;
+  userId: number;
+  email: string;
+  fullName: string;
+  promotionId?: number;
+  promotionName?: string;
+  birthDate?: string;
+  phone?: string;
+  address?: string;
+  isActive: boolean;
+  enrollmentDate: string;
+  spaces?: number[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FormateurFormData {
+  password: string | number | readonly string[] | undefined;
+  email: string;
+  fullName: string;
+  specialty?: string;
+  experience?: string;
+  phone?: string;
+}
+
+export interface PromotionFormData {
+  name: string;
+  year: string;
+  description?: string;
+  startDate: string;
+  endDate: string;
+  formateurId?: number;
+}
+
+export interface StudentFormData {
+  email: string;
+  fullName: string;
+  promotionId?: number;
+  birthDate?: string;
+  phone?: string;
+  address?: string;
+}

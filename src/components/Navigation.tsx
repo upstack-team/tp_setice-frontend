@@ -27,12 +27,6 @@ const Navigation = ({ onLogout, user }: NavigationProps) => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const navItems = [
-    { path: '/dashboard', label: 'Tableau de bord', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-    { path: '/create-space', label: 'Créer un espace', icon: 'M12 4v16m8-8H4' },
-    { path: '/spaces', label: 'Tous les espaces', icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
-  ];
-
   const getRoleLabel = (role: string) => {
     const labels: { [key: string]: string } = {
       directeur: 'Directeur',
@@ -67,7 +61,7 @@ const Navigation = ({ onLogout, user }: NavigationProps) => {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between">
             
-            {/* Logo - À GAUCHE */}
+            {/* Logo */}
             <div className="flex items-center flex-shrink-0">
               <Link to="/dashboard" className="flex items-center space-x-3">
                 <div className="w-10 h-10 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-lg flex items-center justify-center shadow-sm">
@@ -85,25 +79,115 @@ const Navigation = ({ onLogout, user }: NavigationProps) => {
             {/* Navigation - AU CENTRE */}
             <div className="hidden md:flex items-center justify-center absolute left-1/2 transform -translate-x-1/2">
               <div className="flex items-center space-x-6 bg-gray-50 rounded-xl p-2 px-4">
-                {navItems.map((item) => (
+                {/* Tableau de bord - Toujours visible */}
+                <Link
+                  to="/dashboard"
+                  className={`
+                    flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all
+                    ${isActive('/dashboard') 
+                      ? 'bg-white text-blue-600 shadow-md' 
+                      : 'text-gray-600 hover:text-gray-900 hover:bg-white'
+                    }
+                  `}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                  </svg>
+                  <span className="font-semibold">Tableau de bord</span>
+                </Link>
+                
+                {/* Créer un espace - Directeurs et formateurs seulement */}
+                {(user.role === 'directeur' || user.role === 'formateur') && (
                   <Link
-                    key={item.path}
-                    to={item.path}
+                    to="/create-space"
                     className={`
                       flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all
-                      ${isActive(item.path) 
+                      ${isActive('/create-space') 
                         ? 'bg-white text-blue-600 shadow-md' 
                         : 'text-gray-600 hover:text-gray-900 hover:bg-white'
                       }
-                      ${user.role === 'etudiant' && item.path === '/create-space' ? 'hidden' : ''}
                     `}
                   >
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                     </svg>
-                    <span className="font-semibold">{item.label}</span>
+                    <span className="font-semibold">Créer un espace</span>
                   </Link>
-                ))}
+                )}
+                
+                {/* Espaces - Toujours visible */}
+                <Link
+                  to="/spaces"
+                  className={`
+                    flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all
+                    ${isActive('/spaces') 
+                      ? 'bg-white text-blue-600 shadow-md' 
+                      : 'text-gray-600 hover:text-gray-900 hover:bg-white'
+                    }
+                  `}
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                  </svg>
+                  <span className="font-semibold">Espaces</span>
+                </Link>
+                
+                {/* Formateurs - Directeurs et formateurs seulement */}
+                {(user.role === 'directeur' || user.role === 'formateur') && (
+                  <Link
+                    to="/formateurs"
+                    className={`
+                      flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all
+                      ${isActive('/formateurs') 
+                        ? 'bg-white text-blue-600 shadow-md' 
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white'
+                      }
+                    `}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    <span className="font-semibold">Formateurs</span>
+                  </Link>
+                )}
+                
+                {/* Promotions - Directeurs et formateurs seulement */}
+                {(user.role === 'directeur' || user.role === 'formateur') && (
+                  <Link
+                    to="/promotions"
+                    className={`
+                      flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all
+                      ${isActive('/promotions') 
+                        ? 'bg-white text-blue-600 shadow-md' 
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white'
+                      }
+                    `}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    </svg>
+                    <span className="font-semibold">Promotions</span>
+                  </Link>
+                )}
+                
+                {/* Étudiants - Directeurs et formateurs seulement */}
+                {(user.role === 'directeur' || user.role === 'formateur') && (
+                  <Link
+                    to="/students"
+                    className={`
+                      flex items-center space-x-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all
+                      ${isActive('/students') 
+                        ? 'bg-white text-blue-600 shadow-md' 
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-white'
+                      }
+                    `}
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13 0A9 9 0 013 21m9-10v10" />
+                    </svg>
+                    <span className="font-semibold">Étudiants</span>
+                  </Link>
+                )}
               </div>
             </div>
 
@@ -122,9 +206,7 @@ const Navigation = ({ onLogout, user }: NavigationProps) => {
               {/* Menu profil */}
               <div className="relative">
                 <button
-                  onClick={() => {
-                    setProfileMenuOpen(!profileMenuOpen);
-                  }}
+                  onClick={() => setProfileMenuOpen(!profileMenuOpen)}
                   className="flex items-center space-x-4 p-2 rounded-lg hover:bg-gray-100 transition-colors"
                 >
                   <div className="hidden lg:flex flex-col items-end">
@@ -183,32 +265,151 @@ const Navigation = ({ onLogout, user }: NavigationProps) => {
           <div className="container mx-auto px-4 py-4">
             {/* Navigation mobile */}
             <div className="space-y-2 mb-4">
-              {navItems.map((item) => (
-                user.role !== 'etudiant' || item.path !== '/create-space' ? (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    className={`
-                      flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
-                      ${isActive(item.path) 
-                        ? 'bg-blue-50 text-blue-700 border border-blue-100' 
-                        : 'hover:bg-gray-50 text-gray-700 border border-transparent'
-                      }
-                    `}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    <div className={`
-                      w-12 h-12 rounded-xl flex items-center justify-center
-                      ${isActive(item.path) ? 'bg-blue-100' : 'bg-gray-100'}
-                    `}>
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
-                      </svg>
-                    </div>
-                    <span className="font-semibold text-base">{item.label}</span>
-                  </Link>
-                ) : null
-              ))}
+              {/* Tableau de bord */}
+              <Link
+                to="/dashboard"
+                className={`
+                  flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
+                  ${isActive('/dashboard') 
+                    ? 'bg-blue-50 text-blue-700 border border-blue-100' 
+                    : 'hover:bg-gray-50 text-gray-700 border border-transparent'
+                  }
+                `}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <div className={`
+                  w-12 h-12 rounded-xl flex items-center justify-center
+                  ${isActive('/dashboard') ? 'bg-blue-100' : 'bg-gray-100'}
+                `}>
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                  </svg>
+                </div>
+                <span className="font-semibold text-base">Tableau de bord</span>
+              </Link>
+
+              {/* Créer un espace - Directeurs et formateurs seulement */}
+              {(user.role === 'directeur' || user.role === 'formateur') && (
+                <Link
+                  to="/create-space"
+                  className={`
+                    flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
+                    ${isActive('/create-space') 
+                      ? 'bg-blue-50 text-blue-700 border border-blue-100' 
+                      : 'hover:bg-gray-50 text-gray-700 border border-transparent'
+                    }
+                  `}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center
+                    ${isActive('/create-space') ? 'bg-blue-100' : 'bg-gray-100'}
+                  `}>
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                  </div>
+                  <span className="font-semibold text-base">Créer un espace</span>
+                </Link>
+              )}
+
+              {/* Espaces */}
+              <Link
+                to="/spaces"
+                className={`
+                  flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
+                  ${isActive('/spaces') 
+                    ? 'bg-blue-50 text-blue-700 border border-blue-100' 
+                    : 'hover:bg-gray-50 text-gray-700 border border-transparent'
+                  }
+                `}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <div className={`
+                  w-12 h-12 rounded-xl flex items-center justify-center
+                  ${isActive('/spaces') ? 'bg-blue-100' : 'bg-gray-100'}
+                `}>
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                  </svg>
+                </div>
+                <span className="font-semibold text-base">Espaces</span>
+              </Link>
+
+              {/* Formateurs - Directeurs et formateurs seulement */}
+              {(user.role === 'directeur' || user.role === 'formateur') && (
+                <Link
+                  to="/formateurs"
+                  className={`
+                    flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
+                    ${isActive('/formateurs') 
+                      ? 'bg-blue-50 text-blue-700 border border-blue-100' 
+                      : 'hover:bg-gray-50 text-gray-700 border border-transparent'
+                    }
+                  `}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center
+                    ${isActive('/formateurs') ? 'bg-blue-100' : 'bg-gray-100'}
+                  `}>
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                  </div>
+                  <span className="font-semibold text-base">Formateurs</span>
+                </Link>
+              )}
+
+              {/* Promotions - Directeurs et formateurs seulement */}
+              {(user.role === 'directeur' || user.role === 'formateur') && (
+                <Link
+                  to="/promotions"
+                  className={`
+                    flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
+                    ${isActive('/promotions') 
+                      ? 'bg-blue-50 text-blue-700 border border-blue-100' 
+                      : 'hover:bg-gray-50 text-gray-700 border border-transparent'
+                    }
+                  `}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center
+                    ${isActive('/promotions') ? 'bg-blue-100' : 'bg-gray-100'}
+                  `}>
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                    </svg>
+                  </div>
+                  <span className="font-semibold text-base">Promotions</span>
+                </Link>
+              )}
+
+              {/* Étudiants - Directeurs et formateurs seulement */}
+              {(user.role === 'directeur' || user.role === 'formateur') && (
+                <Link
+                  to="/students"
+                  className={`
+                    flex items-center space-x-4 px-4 py-3 rounded-xl transition-colors
+                    ${isActive('/students') 
+                      ? 'bg-blue-50 text-blue-700 border border-blue-100' 
+                      : 'hover:bg-gray-50 text-gray-700 border border-transparent'
+                    }
+                  `}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <div className={`
+                    w-12 h-12 rounded-xl flex items-center justify-center
+                    ${isActive('/students') ? 'bg-blue-100' : 'bg-gray-100'}
+                  `}>
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13 0A9 9 0 013 21m9-10v10" />
+                    </svg>
+                  </div>
+                  <span className="font-semibold text-base">Étudiants</span>
+                </Link>
+              )}
             </div>
 
             {/* Séparateur */}

@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navigation from '../components/Navigation';
+import { useAuthContext } from '../App';
 
 interface User {
   id: number;
@@ -14,11 +15,88 @@ interface PedagogicalSpace {
   id: number;
   name: string;
   description: string;
-  subjects: string;
+  subject: string;
   members: number;
   createdAt: string;
   status: 'active' | 'archived';
+  createdBy?: {
+    id: number;
+    fullName: string;
+    email: string;
+    role: string;
+  };
+  memberCount?: number;
 }
+
+const API_URL = 'http://localhost:3000';
+
+// Fonction de validation des données
+const validateSpaceData = (data: any): data is PedagogicalSpace => {
+  return (
+    data &&
+    typeof data.id === 'number' &&
+    typeof data.name === 'string' &&
+    (data.status === 'active' || data.status === 'archived' || data.status === undefined)
+  );
+};
+
+// Fonction de normalisation des dates
+const normalizeDate = (dateInput: any): string => {
+  if (!dateInput) {
+    return new Date().toLocaleDateString('fr-FR');
+  }
+  
+  try {
+    let date: Date;
+    
+    if (typeof dateInput === 'string') {
+      if (dateInput.includes('/')) {
+        const parts = dateInput.split('/');
+        if (parts.length === 3) {
+          return dateInput;
+        }
+      }
+      
+      date = new Date(dateInput);
+      
+      if (isNaN(date.getTime())) {
+        return new Date().toLocaleDateString('fr-FR');
+      }
+    } else if (dateInput instanceof Date) {
+      date = dateInput;
+    } else {
+      return new Date().toLocaleDateString('fr-FR');
+    }
+    
+    return date.toLocaleDateString('fr-FR');
+  } catch {
+    return new Date().toLocaleDateString('fr-FR');
+  }
+};
+
+// Fonction pour parser les dates au format fr-FR pour le tri
+const parseFrenchDate = (dateStr: string): number => {
+  try {
+    const parts = dateStr.split('/');
+    if (parts.length === 3) {
+      return new Date(`${parts[2]}-${parts[1]}-${parts[0]}`).getTime();
+    }
+  } catch {
+  }
+  return 0;
+};
+
+// Fonction pour extraire le token d'authentification
+const getAuthToken = (): string | null => {
+  // Essayer plusieurs sources pour le token
+  const token = 
+    localStorage.getItem('token') || 
+    localStorage.getItem('authToken') ||
+    sessionStorage.getItem('token') ||
+    sessionStorage.getItem('authToken');
+  
+  return token;
+};
 
 const Spaces = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -28,47 +106,202 @@ const Spaces = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'archived'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'members' | 'date'>('date');
+  const [error, setError] = useState<string>('');
+  const [apiError, setApiError] = useState<string>('');
+  const [retryCount, setRetryCount] = useState(0);
   const navigate = useNavigate();
+  
+  const { user: contextUser, token: contextToken, logout: contextLogout } = useAuthContext();
 
   const loadData = useCallback(async () => {
-    const userStr = localStorage.getItem('user');
-    const token = localStorage.getItem('authToken');
-    
-    if (!userStr || !token) {
-      navigate('/login');
-      return;
-    }
-
-    const userData: User = JSON.parse(userStr);
-    setUser(userData);
-
-    // Charger les espaces depuis l'API
     try {
-      const response = await fetch('http://localhost:3000/pedagogical-spaces', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (response.ok) {
-        const apiSpaces = await response.json();
-        setSpaces(apiSpaces);
-        setFilteredSpaces(apiSpaces);
-      } else {
-        // Fallback si l'API ne répond pas
-        const savedSpaces = localStorage.getItem('spaces');
-        if (savedSpaces) {
-          const parsedSpaces = JSON.parse(savedSpaces);
-          setSpaces(parsedSpaces);
-          setFilteredSpaces(parsedSpaces);
+      setLoading(true);
+      setError('');
+      setApiError('');
+      
+      // Utiliser l'utilisateur du contexte ou localStorage
+      let currentUser = contextUser;
+      let token = contextToken || getAuthToken();
+      
+      if (!currentUser) {
+        const userStr = localStorage.getItem('user');
+        if (userStr) {
+          try {
+            currentUser = JSON.parse(userStr);
+          } catch (e) {
+            console.error('Erreur parsing user:', e);
+          }
         }
       }
-    } catch (error) {
+      
+      if (!currentUser || !token) {
+        console.log('Pas d\'utilisateur ou token, redirection login');
+        navigate('/login');
+        return;
+      }
+      
+      setUser(currentUser as User);
+      
+      console.log('Chargement des espaces depuis le backend...');
+      console.log('Token disponible:', token ? 'Oui' : 'Non');
+      
+      // Utiliser l'endpoint correct basé sur votre réponse
+      const endpoint = `${API_URL}/pedagogical-spaces`;
+      
+      console.log(`Appel API: ${endpoint}`);
+      
+      const response = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        // Important: Retirer credentials: 'include' pour éviter l'erreur CORS
+        // credentials: 'include', // COMMENTÉ pour résoudre CORS
+      });
+      
+      console.log('Réponse API status:', response.status);
+      
+      if (response.status === 401) {
+        console.log('Token expiré, déconnexion...');
+        if (contextLogout) {
+          contextLogout();
+        } else {
+          localStorage.removeItem('token');
+          localStorage.removeItem('authToken');
+          localStorage.removeItem('user');
+        }
+        navigate('/login');
+        return;
+      }
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Erreur API:', response.status, errorText);
+        
+        // Si erreur CORS, donner une explication claire
+        if (response.status === 0 || errorText.includes('CORS') || errorText.includes('Origin')) {
+          setApiError('Erreur CORS: Le serveur bloque les requêtes depuis localhost:5173. Le backend doit configurer CORS pour autoriser cette origine.');
+          throw new Error('Erreur CORS: Le serveur doit autoriser les requêtes depuis http://localhost:5173');
+        }
+        
+        throw new Error(`Erreur ${response.status}: ${response.statusText}`);
+      }
+
+      const apiSpaces = await response.json();
+      console.log('Données reçues de l\'API:', apiSpaces);
+      
+      // Transformer les données selon VOTRE structure
+      const transformedSpaces: PedagogicalSpace[] = apiSpaces.map((space: any) => ({
+        id: space.id,
+        name: space.name || 'Sans nom',
+        description: space.description || '',
+        subject: space.subject || 'Non spécifié',
+        members: space.memberCount || space.members?.length || 0,
+        createdAt: normalizeDate(space.createdAt),
+        status: 'active', // Par défaut actif, ajustez si vous avez un champ status
+        createdBy: space.createdBy,
+        memberCount: space.memberCount,
+      }));
+      
+      console.log('Espaces transformés:', transformedSpaces);
+      setSpaces(transformedSpaces);
+      setFilteredSpaces(transformedSpaces);
+      
+      // Sauvegarder dans localStorage pour fallback
+      try {
+        localStorage.setItem('spaces', JSON.stringify(transformedSpaces));
+        localStorage.setItem('lastApiSuccess', Date.now().toString());
+      } catch (e) {
+        console.error('Erreur sauvegarde localStorage:', e);
+      }
+      
+      // Réinitialiser le compteur de tentatives en cas de succès
+      setRetryCount(0);
+      
+    } catch (error: any) {
       console.error('Erreur chargement espaces:', error);
+      
+      const errorMessage = apiError || error.message || 'Impossible de charger les espaces depuis le serveur.';
+      setError(errorMessage);
+      
+      // Incrémenter le compteur de tentatives
+      setRetryCount(prev => prev + 1);
+      
+      // Fallback sur localStorage
+      const savedSpaces = localStorage.getItem('spaces');
+      if (savedSpaces) {
+        try {
+          const parsedSpaces = JSON.parse(savedSpaces);
+          if (Array.isArray(parsedSpaces)) {
+            setSpaces(parsedSpaces);
+            setFilteredSpaces(parsedSpaces);
+            console.log('Chargement depuis localStorage:', parsedSpaces.length, 'espaces');
+          }
+        } catch (parseError) {
+          console.error('Erreur parsing localStorage:', parseError);
+        }
+      }
+      
+      // Si pas de données en localStorage ou après plusieurs échecs, utiliser les données par défaut
+      if (spaces.length === 0 || retryCount > 2) {
+        const defaultSpaces = getDefaultSpaces();
+        setSpaces(defaultSpaces);
+        setFilteredSpaces(defaultSpaces);
+        console.log('Utilisation des espaces par défaut');
+      }
     } finally {
       setLoading(false);
     }
-  }, [navigate]);
+  }, [navigate, contextToken, contextLogout, contextUser, retryCount]);
+
+  const getDefaultSpaces = (): PedagogicalSpace[] => [
+    { 
+      id: 1, 
+      name: 'algo', 
+      subject: 'Algorithme',
+      description: 'vos tp', 
+      createdAt: '05/01/2026', 
+      members: 1,
+      status: 'active',
+    },
+    { 
+      id: 2, 
+      name: 'tp-genie', 
+      subject: 'Genie logiciel',
+      description: 'Espace pour vos tp de genie logiciel', 
+      createdAt: '05/01/2026', 
+      members: 1,
+      status: 'active',
+    },
+    { 
+      id: 3, 
+      name: 'tp-logiciel', 
+      subject: 'Genie logiciel',
+      description: 'Espace pour vos tp de genie logiciel', 
+      createdAt: '05/01/2026', 
+      members: 0,
+      status: 'active',
+    },
+    { 
+      id: 4, 
+      name: 'TP Génie Logiciel', 
+      subject: 'Génie Logiciel',
+      description: 'Espace pour vos TP', 
+      createdAt: '05/01/2026', 
+      members: 0,
+      status: 'active',
+    },
+    { 
+      id: 5, 
+      name: 'tp_genie_logiciel sil3', 
+      subject: 'Genie logiciel',
+      description: 'Espace pour vos tp de genie logiciel', 
+      createdAt: '05/01/2026', 
+      members: 0,
+      status: 'active',
+    },
+  ];
 
   useEffect(() => {
     loadData();
@@ -77,22 +310,19 @@ const Spaces = () => {
   useEffect(() => {
     let result = [...spaces];
     
-    // Filtre par statut
     if (filter !== 'all') {
       result = result.filter(space => space.status === filter);
     }
     
-    // Filtre par recherche
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
       result = result.filter(space => 
         space.name.toLowerCase().includes(term) ||
-        space.subjects.toLowerCase().includes(term) ||
+        (space.subject && space.subject.toLowerCase().includes(term)) ||
         (space.description && space.description.toLowerCase().includes(term))
       );
     }
     
-    // Tri
     result.sort((a, b) => {
       switch (sortBy) {
         case 'name':
@@ -100,27 +330,53 @@ const Spaces = () => {
         case 'members':
           return b.members - a.members;
         case 'date':
-          return new Date(b.createdAt.split('/').reverse().join('-')).getTime() - 
-                 new Date(a.createdAt.split('/').reverse().join('-')).getTime();
+          const dateA = parseFrenchDate(a.createdAt);
+          const dateB = parseFrenchDate(b.createdAt);
+          return dateB - dateA;
         default:
           return 0;
       }
     });
     
-    setTimeout(() => {
-      setFilteredSpaces(result);
-    }, 50);
+    setFilteredSpaces(result);
   }, [searchTerm, filter, spaces, sortBy]);
 
   const handleLogout = () => {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('user');
-    localStorage.removeItem('isAuthenticated');
+    if (contextLogout) {
+      contextLogout();
+    } else {
+      localStorage.removeItem('token');
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('user');
+      localStorage.removeItem('isAuthenticated');
+      localStorage.removeItem('spaces');
+    }
     navigate('/login');
   };
 
   const handleSelectSpace = (space: PedagogicalSpace) => {
+    console.log('Sélection espace ID:', space.id, 'Nom:', space.name);
+    if (!space || !space.id) {
+      console.error('ID manquant pour l\'espace:', space);
+      alert('Impossible d\'accéder à cet espace: ID manquant');
+      return;
+    }
     navigate(`/space/${space.id}`);
+  };
+
+  const handleRefresh = () => {
+    setLoading(true);
+    loadData();
+  };
+
+  const handleRetryWithCorsFix = () => {
+    // Solution temporaire : utiliser un proxy CORS
+    const corsProxyUrl = `https://cors-anywhere.herokuapp.com/${API_URL}/pedagogical-spaces`;
+    console.log('Tentative avec proxy CORS:', corsProxyUrl);
+    
+    // Vous pouvez implémenter une logique alternative ici
+    // Pour l'instant, on recharge normalement
+    handleRefresh();
   };
 
   const getStats = () => ({
@@ -133,12 +389,33 @@ const Spaces = () => {
 
   const stats = getStats();
 
-  if (!user) {
+  const getSubjectColor = (subject: string) => {
+    const colors: Record<string, { bg: string, text: string }> = {
+      'Mathématiques': { bg: 'bg-blue-100', text: 'text-blue-800' },
+      'Physique': { bg: 'bg-purple-100', text: 'text-purple-800' },
+      'Histoire': { bg: 'bg-amber-100', text: 'text-amber-800' },
+      'Informatique': { bg: 'bg-indigo-100', text: 'text-indigo-800' },
+      'Biologie': { bg: 'bg-emerald-100', text: 'text-emerald-800' },
+      'Chimie': { bg: 'bg-red-100', text: 'text-red-800' },
+      'Philosophie': { bg: 'bg-pink-100', text: 'text-pink-800' },
+      'Économie': { bg: 'bg-cyan-100', text: 'text-cyan-800' },
+      'Littérature': { bg: 'bg-green-100', text: 'text-green-800' },
+      'Algorithmique': { bg: 'bg-indigo-100', text: 'text-indigo-800' },
+      'Algorithme': { bg: 'bg-indigo-100', text: 'text-indigo-800' },
+      'Genie logiciel': { bg: 'bg-purple-100', text: 'text-purple-800' },
+      'Génie Logiciel': { bg: 'bg-purple-100', text: 'text-purple-800' },
+      'Algo': { bg: 'bg-indigo-100', text: 'text-indigo-800' },
+    };
+    return colors[subject] || { bg: 'bg-gray-100', text: 'text-gray-800' };
+  };
+
+  if (loading && !user && spaces.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-600"></div>
-          <p className="mt-4 text-gray-600">Chargement...</p>
+      <div className="min-h-screen bg-gray-50">
+        <Navigation onLogout={handleLogout} user={user} />
+        <div className="flex flex-col items-center justify-center min-h-[60vh]">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mb-4"></div>
+          <p className="text-gray-600">Chargement des espaces...</p>
         </div>
       </div>
     );
@@ -148,9 +425,44 @@ const Spaces = () => {
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       <Navigation onLogout={handleLogout} user={user} />
       
+      {error && (
+        <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 m-4">
+          <div className="flex">
+            <div className="flex-1">
+              <p className="text-sm text-yellow-700">{error}</p>
+              <p className="text-xs text-yellow-600 mt-1">
+                Affichage des données enregistrées localement.
+                <button 
+                  onClick={handleRefresh}
+                  className="ml-2 text-indigo-600 hover:text-indigo-800 font-medium"
+                >
+                  Réessayer
+                </button>
+                {error.includes('CORS') && (
+                  <button 
+                    onClick={() => {
+                      // Donner des instructions pour résoudre CORS
+                      alert('Pour résoudre CORS:\n1. Modifiez votre backend pour ajouter CORS\n2. Ou utilisez un proxy de développement\n3. Contactez l\'administrateur du backend');
+                    }}
+                    className="ml-2 text-red-600 hover:text-red-800 font-medium"
+                  >
+                    Comment résoudre ?
+                  </button>
+                )}
+              </p>
+            </div>
+            <button
+              onClick={() => setError('')}
+              className="ml-auto text-yellow-500 hover:text-yellow-700 text-xl font-bold"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+      
       <main className="px-4 sm:px-6 lg:px-8 py-8">
         <div className="max-w-7xl mx-auto">
-          {/* Header avec actions */}
           <div className="mb-8">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
               <div className="flex items-center gap-4">
@@ -162,16 +474,30 @@ const Spaces = () => {
                 <div>
                   <h1 className="text-3xl lg:text-4xl font-bold text-gray-900">Espaces pédagogiques</h1>
                   <p className="text-gray-600 mt-2">
-                    {user.role === 'etudiant' 
-                      ? 'Explorez les espaces disponibles et rejoignez la communauté'
-                      : 'Gérez et supervisez tous les espaces pédagogiques'
+                    {loading 
+                      ? 'Chargement des données depuis le serveur...'
+                      : error
+                        ? 'Mode hors ligne - Données locales'
+                        : user?.role === 'etudiant' 
+                          ? 'Explorez les espaces disponibles et rejoignez la communauté'
+                          : 'Gérez et supervisez tous les espaces pédagogiques'
                     }
                   </p>
                 </div>
               </div>
               
-              <div className="flex gap-3">
-                {(user.role === 'directeur' || user.role === 'formateur') && (
+              <div className="flex flex-wrap gap-3">
+                <button
+                  onClick={handleRefresh}
+                  className="px-5 py-3 bg-white border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition-colors flex items-center gap-2 font-medium shadow-sm"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  Actualiser
+                </button>
+                
+                {(user?.role === 'directeur' || user?.role === 'formateur') && (
                   <button
                     onClick={() => navigate('/create-space')}
                     className="px-6 py-3 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-xl hover:from-indigo-700 hover:to-indigo-800 transition-all duration-300 shadow-md hover:shadow-lg flex items-center gap-2 font-medium"
@@ -195,7 +521,6 @@ const Spaces = () => {
             </div>
           </div>
 
-          {/* Statistiques */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
             <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-200 hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between mb-3">
@@ -264,7 +589,6 @@ const Spaces = () => {
             </div>
           </div>
 
-          {/* Barre de contrôle */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mb-8">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
               <div className="flex-1">
@@ -295,7 +619,6 @@ const Spaces = () => {
               </div>
               
               <div className="flex flex-wrap gap-3">
-                {/* Filtres */}
                 <div className="flex bg-gray-100 p-1 rounded-lg">
                   <button
                     onClick={() => setFilter('all')}
@@ -329,7 +652,6 @@ const Spaces = () => {
                   </button>
                 </div>
                 
-                {/* Tri */}
                 <div className="relative">
                   <select
                     value={sortBy}
@@ -349,7 +671,6 @@ const Spaces = () => {
               </div>
             </div>
             
-            {/* Tags actifs */}
             {(searchTerm || filter !== 'all') && (
               <div className="flex flex-wrap gap-2 mt-6 pt-6 border-t border-gray-200">
                 {searchTerm && (
@@ -392,9 +713,7 @@ const Spaces = () => {
             )}
           </div>
 
-          {/* Contenu principal */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-            {/* Header de la liste */}
             <div className="bg-gradient-to-r from-gray-50 to-white px-6 py-5 border-b border-gray-200">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
@@ -402,20 +721,28 @@ const Spaces = () => {
                     {filteredSpaces.length} espace{filteredSpaces.length !== 1 ? 's' : ''} trouvé{filteredSpaces.length !== 1 ? 's' : ''}
                   </h2>
                   <p className="text-sm text-gray-600 mt-1">
-                    {searchTerm ? `Résultats pour "${searchTerm}"` : 'Tous les espaces pédagogiques'}
+                    {loading 
+                      ? 'Chargement...' 
+                      : error
+                        ? 'Données locales'
+                        : searchTerm 
+                          ? `Résultats pour "${searchTerm}"`
+                          : 'Tous les espaces pédagogiques'
+                    }
                   </p>
                 </div>
                 
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  Cliquez sur un espace pour voir les détails
-                </div>
+                {!loading && filteredSpaces.length > 0 && (
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Cliquez sur un espace pour voir les détails
+                  </div>
+                )}
               </div>
             </div>
             
-            {/* Liste */}
             <div className="p-6">
               {loading ? (
                 <div className="space-y-4">
@@ -427,62 +754,78 @@ const Spaces = () => {
                 </div>
               ) : filteredSpaces.length > 0 ? (
                 <div className="space-y-4">
-                  {filteredSpaces.map((space) => (
-                    <div
-                      key={space.id}
-                      onClick={() => handleSelectSpace(space)}
-                      className="group p-6 bg-gradient-to-r from-white to-gray-50 rounded-xl border border-gray-200 hover:border-indigo-300 hover:shadow-md cursor-pointer transition-all duration-300"
-                    >
-                      <div className="flex flex-col md:flex-row md:items-center gap-6">
-                        <div className="flex-1">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <h3 className="text-lg font-semibold text-gray-900 group-hover:text-indigo-700 transition-colors">
-                                {space.name}
-                              </h3>
-                              <p className="text-sm text-gray-600 mt-1">
-                                {space.subjects}
+                  {filteredSpaces.map((space) => {
+                    if (!space || !space.id) {
+                      console.error('Espace sans ID ignoré:', space);
+                      return null;
+                    }
+                    
+                    const subjectColor = getSubjectColor(space.subject);
+                    
+                    return (
+                      <div
+                        key={space.id}
+                        onClick={() => handleSelectSpace(space)}
+                        className="group p-6 bg-gradient-to-r from-white to-gray-50 rounded-xl border border-gray-200 hover:border-indigo-300 hover:shadow-md cursor-pointer transition-all duration-300"
+                      >
+                        <div className="flex flex-col md:flex-row md:items-center gap-6">
+                          <div className="flex-1">
+                            <div className="flex items-start justify-between">
+                              <div>
+                                <h3 className="text-lg font-semibold text-gray-900 group-hover:text-indigo-700 transition-colors">
+                                  {space.name}
+                                </h3>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className={`px-2 py-1 rounded text-xs font-medium ${subjectColor.bg} ${subjectColor.text}`}>
+                                    {space.subject}
+                                  </span>
+                                  {space.createdBy && (
+                                    <span className="text-xs text-gray-500">
+                                      par {space.createdBy.fullName}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className={`px-3 py-1 rounded-full text-xs font-medium ${
+                                space.status === 'active' 
+                                  ? 'bg-green-100 text-green-800 border border-green-200' 
+                                  : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
+                              }`}>
+                                {space.status === 'active' ? 'Actif' : 'Archivé'}
+                              </div>
+                            </div>
+                            
+                            {space.description && (
+                              <p className="text-gray-700 mt-3 line-clamp-2">
+                                {space.description}
                               </p>
-                            </div>
-                            <div className={`px-3 py-1 rounded-full text-xs font-medium ${
-                              space.status === 'active' 
-                                ? 'bg-green-100 text-green-800 border border-green-200' 
-                                : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-                            }`}>
-                              {space.status === 'active' ? 'Actif' : 'Archivé'}
+                            )}
+                            
+                            <div className="flex flex-wrap gap-4 mt-4">
+                              <div className="flex items-center gap-2 text-sm text-gray-600">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13 0A9 9 0 013 21m9-10v10" />
+                                </svg>
+                                {space.members} membre{space.members !== 1 ? 's' : ''}
+                              </div>
+                              <div className="flex items-center gap-2 text-sm text-gray-600">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                Créé le {space.createdAt}
+                              </div>
                             </div>
                           </div>
                           
-                          {space.description && (
-                            <p className="text-gray-700 mt-3 line-clamp-2">
-                              {space.description}
-                            </p>
-                          )}
-                          
-                          <div className="flex flex-wrap gap-4 mt-4">
-                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13 0A9 9 0 013 21m9-10v10" />
-                              </svg>
-                              {space.members} membre{space.members !== 1 ? 's' : ''}
-                            </div>
-                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                              </svg>
-                              Créé le {space.createdAt}
-                            </div>
+                          <div className="flex-shrink-0">
+                            <button className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium group-hover:bg-indigo-100 group-hover:text-indigo-700">
+                              Voir les détails
+                            </button>
                           </div>
-                        </div>
-                        
-                        <div className="flex-shrink-0">
-                          <button className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium group-hover:bg-indigo-100 group-hover:text-indigo-700">
-                            Voir les détails
-                          </button>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-12">
@@ -508,7 +851,7 @@ const Spaces = () => {
                     >
                       {searchTerm ? 'Effacer la recherche' : 'Actualiser'}
                     </button>
-                    {(user.role === 'directeur' || user.role === 'formateur') && (
+                    {(user?.role === 'directeur' || user?.role === 'formateur') && (
                       <button
                         onClick={() => navigate('/create-space')}
                         className="px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-lg hover:from-indigo-700 hover:to-indigo-800 transition-all duration-300 font-medium"
@@ -521,7 +864,6 @@ const Spaces = () => {
               )}
             </div>
             
-            {/* Pagination ou info */}
             {filteredSpaces.length > 0 && !loading && (
               <div className="bg-gray-50 px-6 py-4 border-t border-gray-200">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-sm text-gray-600">

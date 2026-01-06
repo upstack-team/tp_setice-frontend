@@ -10,13 +10,19 @@ import Spaces from './pages/Spaces';
 import NotFound from './pages/NotFound';
 import './index.css';
 import SpaceDetails from './pages/SpaceDetails';
+import Formateurs from './pages/Formateurs';
+import Promotions from './pages/Promotions';
+import Students from './pages/Students';
+import CreateFormateur from './pages/CreateFormateur';
+import CreatePromotion from './pages/CreatePromotion';
+import CreateStudent from './pages/CreateStudent';
 
 // Types pour l'utilisateur
 export interface User {
   id: number;
   email: string;
   fullName: string;
-  role: string; // CHANGÉ: string au lieu d'une union restreinte
+  role: string;
 }
 
 // Interface du contexte
@@ -76,14 +82,13 @@ export const useAuthContext = () => {
   return context;
 };
 
-// Gestion de l'authentification - SIMPLIFIÉE
+// Gestion de l'authentification
 const useAuth = (): AuthContextType => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {
-    // Vérifier l'authentification au chargement
     const checkAuth = () => {
       const storedUser = localStorage.getItem('user');
       const storedToken = localStorage.getItem('token');
@@ -117,20 +122,17 @@ const useAuth = (): AuthContextType => {
 
       const data = await response.json();
       
-      console.log('Login response:', data); // DEBUG
-      
       if (!response.ok) {
         throw new Error(data.message || 'Identifiants incorrects');
       }
 
-      // Normalisation du rôle
       const normalizedRole = normalizeRole(data.user.role || 'etudiant');
       
       const userData: User = {
         id: data.user.id,
         email: data.user.email,
         fullName: data.user.fullName,
-        role: normalizedRole // Stocker le rôle normalisé
+        role: normalizedRole
       };
       
       localStorage.setItem('token', data.access_token);
@@ -196,7 +198,7 @@ const useAuth = (): AuthContextType => {
   };
 };
 
-// Composant pour protéger les routes - AMÉLIORÉ
+// Composant pour protéger les routes
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: string | string[] | ((role: string) => boolean);
@@ -231,7 +233,7 @@ const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) => {
   return <>{children}</>;
 };
 
-// Composant pour les routes publiques - SIMPLIFIÉ
+// Composant pour les routes publiques
 const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, loading } = useAuthContext();
 
@@ -245,8 +247,6 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
     );
   }
 
-  // Si déjà authentifié, on laisse quand même voir la page
-  // L'utilisateur peut choisir de se reconnecter ou aller au dashboard
   return <>{children}</>;
 };
 
@@ -446,10 +446,10 @@ function App() {
       <Router>
         <div className="min-h-screen bg-gray-50">
           <Routes>
-            {/* Route racine - Redirige vers /login */}
+            {/* Route racine */}
             <Route path="/" element={<Navigate to="/login" replace />} />
             
-            {/* Route login - Toujours accessible */}
+            {/* Route login */}
             <Route 
               path="/login" 
               element={
@@ -459,7 +459,7 @@ function App() {
               } 
             />
             
-            {/* Route register - Toujours accessible */}
+            {/* Route register */}
             <Route 
               path="/register" 
               element={
@@ -479,7 +479,6 @@ function App() {
               } 
             />
             
-            {/* Route création d'espace - Accessible aux directeurs ET formateurs */}
             <Route 
               path="/create-space" 
               element={
@@ -498,9 +497,100 @@ function App() {
               } 
             />
             
+            {/* Route SpaceDetails */}
+            <Route 
+              path="/space/:id" 
+              element={
+                <ProtectedRoute>
+                  <SpaceDetails />
+                </ProtectedRoute>
+              } 
+            />
+            
+            {/* Routes de gestion des formateurs, promotions, étudiants */}
+            <Route 
+              path="/formateurs" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <Formateurs />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/promotions" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <Promotions />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/students" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <Students />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/create-formateur" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <CreateFormateur />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/create-promotion" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <CreatePromotion />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/create-student" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <CreateStudent />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/edit-formateur/:id" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <CreateFormateur />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/edit-promotion/:id" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <CreatePromotion />
+                </ProtectedRoute>
+              } 
+            />
+            
+            <Route 
+              path="/edit-student/:id" 
+              element={
+                <ProtectedRoute requiredRole={['directeur', 'formateur']}>
+                  <CreateStudent />
+                </ProtectedRoute>
+              } 
+            />
+            
             {/* Routes spéciales */}
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
-            <Route path="/space/:id" element={<SpaceDetails />} />
             
             {/* Route 404 */}
             <Route path="*" element={<NotFound />} />
