@@ -43,17 +43,19 @@ export interface ValidationErrors {
 
 export interface Formateur {
   id: number;
-  userId: number;
+  userId?: number;
   email: string;
-  fullName: string;
-  specialty?: string;
+  prenom: string;      // ou fullName si tu préfères
+  nom: string;         // ou supprimer si tu utilises fullName
   experience?: string;
-  phone?: string;
+  specialite?: string;
+  telephone?: string;
   isActive: boolean;
   spaces?: number[];
   createdAt: string;
   updatedAt: string;
 }
+
 
 export interface Promotion {
   id: number;
@@ -71,6 +73,12 @@ export interface Promotion {
 }
 
 export interface Student {
+  matricule: string;
+  promotion: any;
+  nom: string;
+  prenom: string;
+  telephone: string;
+  dateNaissance: string;
   id: number;
   userId: number;
   email: string;
@@ -106,6 +114,7 @@ export interface PromotionFormData {
 }
 
 export interface StudentFormData {
+  password: string | number | readonly string[] | undefined;
   email: string;
   fullName: string;
   promotionId?: number;
